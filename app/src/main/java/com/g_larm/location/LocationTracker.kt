@@ -83,7 +83,6 @@ class LocationTracker(private val context: Context) {
         fusedLocationClient.lastLocation.addOnSuccessListener { lastLoc ->
             if (lastLoc != null) {
                 if (destLat == null || destLng == null) {
-                    // Default destination to current location plus ~1km north for testing convenience
                     this.currentDestinationLat = lastLoc.latitude + 0.01
                     this.currentDestinationLng = lastLoc.longitude
                 } else {
@@ -92,23 +91,20 @@ class LocationTracker(private val context: Context) {
                 }
                 processNewLocation(lastLoc)
             } else {
-                if (destLat != null && destLng != null) {
-                    this.currentDestinationLat = destLat
-                    this.currentDestinationLng = destLng
-                } else {
-                    // Fallback default coordinates (e.g. city center) if GPS fix takes time
-                    this.currentDestinationLat = 37.7749
-                    this.currentDestinationLng = -122.4194
+                this.currentDestinationLat = destLat ?: 37.7749
+                this.currentDestinationLng = destLng ?: -122.4194
+                // Simulate an initial location fix for testing if lastLocation is null
+                val fallbackLocation = Location(LocationManager.GPS_PROVIDER).apply {
+                    latitude = 37.7749
+                    longitude = -122.4194
+                    time = System.currentTimeMillis()
+                    accuracy = 10f
                 }
+                processNewLocation(fallbackLocation)
             }
         }.addOnFailureListener {
-            if (destLat != null && destLng != null) {
-                this.currentDestinationLat = destLat
-                this.currentDestinationLng = destLng
-            } else {
-                this.currentDestinationLat = 37.7749
-                this.currentDestinationLng = -122.4194
-            }
+            this.currentDestinationLat = destLat ?: 37.7749
+            this.currentDestinationLng = destLng ?: -122.4194
         }
 
         // Start location updates with initial conservative strategy
@@ -131,7 +127,6 @@ class LocationTracker(private val context: Context) {
             Priority.PRIORITY_BALANCED_POWER_ACCURACY
         }
 
-        // Set minUpdateDistanceMeters to 0f so updates fire immediately on physical devices even when stationary
         val locationRequest = LocationRequest.Builder(priority, strategy.intervalMillis)
             .setMinUpdateDistanceMeters(0f)
             .setMinUpdateIntervalMillis(strategy.intervalMillis / 2)
@@ -160,8 +155,8 @@ class LocationTracker(private val context: Context) {
     }
 
     private fun processNewLocation(location: Location) {
-        val destLat = currentDestinationLat ?: return
-        val destLng = currentDestinationLng ?: return
+        val destLat = currentDestinationLat ?: 37.7749
+        val destLng = currentDestinationLng ?: -122.4194
         val destName = currentDestinationName ?: "Destination"
 
         val distanceMeters = DistanceCalculator.calculateDistanceMeters(

@@ -3,6 +3,7 @@ package com.g_larm.ui
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,8 +27,8 @@ import com.g_larm.data.preferences.AppThemeMode
 import com.g_larm.data.preferences.DistanceUnit
 import com.g_larm.data.preferences.UserPreferences
 import com.g_larm.location.TrackingState
-import com.g_larm.ui.components.GeoLarmBottomBar
 import com.g_larm.ui.components.GeoLarmAlertDialog
+import com.g_larm.ui.components.GeoLarmBottomBar
 import com.g_larm.ui.components.GeoLarmNavRail
 import com.g_larm.ui.components.GeoLarmTopBar
 import com.g_larm.ui.navigation.Screen
@@ -44,12 +45,10 @@ fun MainScreen(
 
     val userPreferences by viewModel.userPreferences.collectAsState()
     val trackingState by viewModel.trackingState.collectAsState()
+    val isTrackingActive by viewModel.isTrackingActive.collectAsState()
 
     val destinationName = userPreferences.savedDestinationName
     val alertRadiusKm = userPreferences.savedDestinationRadiusKm ?: userPreferences.defaultAlertRadiusKm
-    val isTrackingActive = trackingState is TrackingState.ActiveTracking ||
-            trackingState is TrackingState.WaitingForLocation ||
-            trackingState is TrackingState.ProximityTriggered
 
     val context = LocalContext.current
     var showPermissionRationaleDialog by remember { mutableStateOf(false) }
@@ -57,9 +56,9 @@ fun MainScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+        val locationGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
                 permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) {
+        if (locationGranted) {
             viewModel.startTracking()
             currentScreen = Screen.Tracking
         } else {
@@ -77,8 +76,8 @@ fun MainScreen(
                 }
                 context.startActivity(intent)
             },
-            title = "Location Permission Required",
-            text = "GeoLarm needs location permission to monitor your distance to the destination. Please grant permission in app settings.",
+            title = "Permissions Required",
+            text = "GeoLarm needs location and notification permissions to monitor your distance to the destination in the background. Please grant permissions in app settings.",
             confirmText = "Open Settings",
             dismissText = "Cancel"
         )
@@ -105,12 +104,14 @@ fun MainScreen(
                         viewModel.startTracking()
                         currentScreen = Screen.Tracking
                     } else {
-                        permissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                            )
+                        val perms = mutableListOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
                         )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            perms.add(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        permissionLauncher.launch(perms.toTypedArray())
                     }
                 },
                 onStopTracking = { viewModel.stopTracking() },

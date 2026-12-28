@@ -1,5 +1,6 @@
 package com.g_larm.ui.screens.destination
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -17,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -31,15 +33,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.g_larm.data.preferences.DistanceUnit
-import com.g_larm.ui.components.MapPreviewCanvas
+import com.g_larm.ui.components.GeoLarmMapView
 import com.g_larm.ui.components.PrimaryButton
 import com.g_larm.ui.components.SecondaryButton
+import com.google.android.gms.location.LocationServices
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -60,11 +64,13 @@ fun DestinationSelectionScreen(
     val presetRadii = listOf(0.5, 1.0, 2.0, 5.0, 10.0)
     val scrollState = rememberScrollState()
     val keyboardController = LocalSoftwareKeyboardController.current
+    val context = LocalContext.current
+    val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
 
-    val isInputValid = destinationName.isNotBlank() || (
-            latitudeInput.isNotBlank() && longitudeInput.isNotBlank() &&
-                    latitudeInput.toDoubleOrNull() != null && longitudeInput.toDoubleOrNull() != null
-            )
+    val parsedLat = latitudeInput.toDoubleOrNull()
+    val parsedLng = longitudeInput.toDoubleOrNull()
+
+    val isInputValid = destinationName.isNotBlank() || (parsedLat != null && parsedLng != null)
 
     Column(
         modifier = Modifier
@@ -101,14 +107,60 @@ fun DestinationSelectionScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        // Stylish Vector Map Visualizer Canvas
-        MapPreviewCanvas(
-            destinationName = destinationName.ifBlank { null }
+        // Real Interactive Map Picker Card
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "Interactive Map (Tap to drop destination pin)",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+            ) {
+                GeoLarmMapView(
+                    currentLat = null,
+                    currentLng = null,
+                    destLat = parsedLat,
+                    destLng = parsedLng,
+                    isPickingDestination = true,
+                    onMapTapped = { lat, lng ->
+                        latitudeInput = String.format(Locale.getDefault(), "%.6f", lat)
+                        longitudeInput = String.format(Locale.getDefault(), "%.6f", lng)
+                        if (destinationName.isBlank()) {
+                            destinationName = "Map Destination"
+                        }
+                    }
+                )
+            }
+        }
+
+        // Use Current Location Button
+        @SuppressLint("MissingPermission")
+        fun fetchCurrentLocationAsDestination() {
+            fusedLocationClient.lastLocation.addOnSuccessListener { loc ->
+                if (loc != null) {
+                    latitudeInput = String.format(Locale.getDefault(), "%.6f", loc.latitude)
+                    longitudeInput = String.format(Locale.getDefault(), "%.6f", loc.longitude)
+                    if (destinationName.isBlank()) {
+                        destinationName = "Current Location"
+                    }
+                }
+            }
+        }
+
+        SecondaryButton(
+            text = "Use Current GPS Location",
+            onClick = { fetchCurrentLocationAsDestination() },
+            icon = { Icon(Icons.Default.MyLocation, contentDescription = null) }
         )
 
-        // Manual GPS Coordinates (Fallback)
+        // Manual GPS Coordinates
         Text(
-            text = "Manual GPS Coordinates (Optional)",
+            text = "GPS Coordinates",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold
         )
@@ -207,7 +259,7 @@ fun DestinationSelectionScreen(
                     keyboardController?.hide()
                     onDestinationConfirmed(name, lat, lng, selectedRadiusKm)
                 } else {
-                    errorMessage = "Please enter a destination name or valid coordinates."
+                    errorMessage = "Please enter a destination name or select location on map."
                 }
             },
             enabled = isInputValid

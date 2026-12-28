@@ -1,19 +1,13 @@
 package com.g_larm.ui.screens.tracking
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GpsFixed
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,9 +28,8 @@ import com.g_larm.location.DistanceCalculator
 import com.g_larm.location.TrackingState
 import com.g_larm.ui.components.DangerButton
 import com.g_larm.ui.components.GeoLarmAlertDialog
-import com.g_larm.ui.components.GeoLarmCard
+import com.g_larm.ui.components.GeoLarmMapView
 import com.g_larm.ui.components.StatusBadge
-import com.g_larm.ui.components.TrackingCompassCanvas
 import java.util.Locale
 
 @Composable
@@ -49,7 +42,16 @@ fun TrackingScreen(
     onStopTracking: () -> Unit = {}
 ) {
     var showStopConfirmationDialog by remember { mutableStateOf(false) }
-    val scrollState = rememberScrollState()
+
+    val currentLat = when (trackingState) {
+        is TrackingState.ActiveTracking -> trackingState.currentLat
+        else -> null
+    }
+
+    val currentLng = when (trackingState) {
+        is TrackingState.ActiveTracking -> trackingState.currentLng
+        else -> null
+    }
 
     val displayDistance = when (trackingState) {
         is TrackingState.ActiveTracking -> DistanceCalculator.formatDistance(trackingState.distanceMeters, distanceUnit)
@@ -67,19 +69,6 @@ fun TrackingScreen(
         String.format(Locale.getDefault(), "%.1f km", alertRadiusKm)
     }
 
-    val strategyDesc = when (trackingState) {
-        is TrackingState.ActiveTracking -> trackingState.strategyDesc
-        is TrackingState.WaitingForLocation -> "Searching for satellites..."
-        is TrackingState.LocationServicesDisabled -> "Enable location services in system settings"
-        is TrackingState.PermissionRequired -> "Grant location permission to monitor"
-        else -> "Standard Monitoring"
-    }
-
-    val accuracyMeters = when (trackingState) {
-        is TrackingState.ActiveTracking -> trackingState.accuracyMeters
-        else -> 0.0f
-    }
-
     if (showStopConfirmationDialog) {
         GeoLarmAlertDialog(
             onDismissRequest = { showStopConfirmationDialog = false },
@@ -94,193 +83,96 @@ fun TrackingScreen(
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Live Tracking",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Full-screen MapLibre Interactive Map
+        GeoLarmMapView(
+            currentLat = currentLat,
+            currentLng = currentLng,
+            destLat = null,
+            destLng = null,
+            isPickingDestination = false,
+            modifier = Modifier.fillMaxSize()
+        )
 
-            StatusBadge(
-                text = when (trackingState) {
-                    is TrackingState.ActiveTracking -> "MONITORING"
-                    is TrackingState.ProximityTriggered -> "ARRIVED"
-                    is TrackingState.WaitingForLocation -> "ACQUIRING"
-                    else -> "PAUSED"
-                },
-                isActive = isTrackingActive
-            )
-        }
-
-        // Proximity Alert Banner if arrived
-        if (trackingState is TrackingState.ProximityTriggered) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = "DESTINATION PROXIMITY REACHED!",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "You have entered the alert radius for ${trackingState.destinationName}.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
-        }
-
-        // Remaining Distance Hero Card with Radar Compass Backdrop
+        // Bottom Information Panel
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(16.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                contentColor = MaterialTheme.colorScheme.onSurface
             ),
             shape = MaterialTheme.shapes.large
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "ESTIMATED REMAINING DISTANCE",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
-
-                TrackingCompassCanvas()
-
-                Text(
-                    text = displayDistance,
-                    style = MaterialTheme.typography.displayMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-
-                Text(
-                    text = destinationName,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Text(
-                    text = "Alert Radius: $displayRadius",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                )
-            }
-        }
-
-        // Adaptive GPS Frequency Gauge
-        GeoLarmCard {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Speed,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary
-                )
-                Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = "Adaptive Location Strategy",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        text = destinationName,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        text = strategyDesc,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+
+                    StatusBadge(
+                        text = when (trackingState) {
+                            is TrackingState.ActiveTracking -> "MONITORING"
+                            is TrackingState.ProximityTriggered -> "ARRIVED"
+                            is TrackingState.WaitingForLocation -> "ACQUIRING"
+                            else -> "PAUSED"
+                        },
+                        isActive = isTrackingActive
                     )
                 }
-            }
-        }
 
-        // Signal Accuracy Card
-        if (accuracyMeters > 0f) {
-            GeoLarmCard {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.GpsFixed,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary
-                    )
                     Column {
                         Text(
-                            text = "GPS Signal Accuracy",
+                            text = "REMAINING DISTANCE",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = displayDistance,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "ALERT RADIUS",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = displayRadius,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
-                        Text(
-                            text = String.format(Locale.getDefault(), "Accurate to ±%.0f meters", accuracyMeters),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
-            }
-        }
 
-        // Background Monitoring Info Card
-        GeoLarmCard {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.NotificationsActive,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                DangerButton(
+                    text = "Stop Tracking",
+                    onClick = { showStopConfirmationDialog = true },
+                    enabled = isTrackingActive,
+                    icon = { Icon(Icons.Default.Stop, contentDescription = null) }
                 )
-                Column {
-                    Text(
-                        text = "Location Monitoring Active",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "GeoLarm tracks location updates in real-time.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
         }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        // Stop Tracking CTA
-        DangerButton(
-            text = "Stop Location Tracking",
-            onClick = { showStopConfirmationDialog = true },
-            enabled = isTrackingActive,
-            icon = { Icon(Icons.Default.Stop, contentDescription = null) }
-        )
     }
 }

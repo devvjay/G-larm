@@ -14,6 +14,7 @@ import com.g_larm.location.TrackingState
 import com.g_larm.service.DestinationAlarmService
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -30,6 +31,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
 
     val trackingState: StateFlow<TrackingState> = DestinationAlarmService.serviceTrackingState
+
+    val isTrackingActive: StateFlow<Boolean> = trackingState
+        .map { state ->
+            state is TrackingState.ActiveTracking ||
+                    state is TrackingState.WaitingForLocation ||
+                    state is TrackingState.ProximityTriggered
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = DestinationAlarmService.isServiceRunning
+        )
 
     fun saveDestination(name: String, lat: Double?, lng: Double?, radiusKm: Double) {
         viewModelScope.launch {
